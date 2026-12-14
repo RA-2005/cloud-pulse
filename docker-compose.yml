@@ -1,0 +1,38 @@
+# Local development stack: Postgres (with pgvector), FastAPI backend, Vite frontend.
+# Start everything with:  docker compose up --build
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    env_file: .env # provides POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB
+    ports:
+      - "5432:5432" # exposed so you can connect from your laptop (psql, DBeaver, pytest)
+    volumes:
+      - db_data:/var/lib/postgresql/data # data survives `docker compose down`
+    healthcheck:
+      # Ready = Postgres accepts connections. Backend waits for this before starting.
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    env_file: .env # provides DATABASE_URL
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    environment:
+      # The Vite dev server proxies /api to this address (service name on the compose network).
+      API_PROXY_TARGET: http://backend:8000
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+
+volumes:
+  db_data:
